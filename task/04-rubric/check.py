@@ -40,14 +40,23 @@ ACCENT = [255, 122, 61]
 TEXT = [245, 241, 234]
 
 # 画面分区（x0, y0, x1, y1），按 02-inputs/分镜脚本.md 的版面。
-TITLE_BAND = (40, 20, 1240, 175)
-TITLE_TEXT_BAND = (40, 50, 1240, 126)
+TITLE_BAND_SHOT1 = (510, 250, 1000, 345)
+TITLE_AREA = (310, 290, 800, 470)
+TITLE_INK_BAND = (310, 290, 800, 395)
+SLEEVE_AREA = (100, 340, 270, 455)
 CARD_AREA = (820, 175, 1240, 615)
 PRICE_AREA = (60, 612, 812, 712)
 CTA_AREA = (830, 612, 1240, 712)
 CARD_ROWS = [248, 392, 536]
 CARD_COLUMN = 1024
-BACKGROUND_POINTS = [(8, 8), (1271, 8), (8, 711), (1271, 711), (700, 300), (700, 500), (1000, 100), (640, 700)]
+BACKGROUND_POINTS = [(8, 8), (1271, 8), (8, 711), (1271, 711), (700, 200), (700, 500), (1000, 100), (640, 700)]
+LID_BAND = (290, 0, 486, 200)
+
+# 需求原文写死的数值：四段镜头的名称与起止秒、三条卖点与入场秒、卡片滑入 0.4 秒（12 帧）。
+EXPECTED_SHOTS = [("标题", 0.0, 2.0), ("卖点", 2.0, 5.0), ("规格与价格", 5.0, 6.5), ("行动号召", 6.5, 8.0)]
+EXPECTED_TITLES = ["30 秒出咖啡", "保温 6 小时", "杯盖可拆洗"]
+EXPECTED_ENTERS = [2.2, 2.5, 2.8]
+CARD_SLIDE_FRAMES = 12
 
 DELIVERABLES = [
     "01-brief/需求原文.md",
@@ -69,7 +78,7 @@ PART_DIRS = ["01-brief", "02-inputs", "03-reference", "04-rubric"]
 SAMPLE_LICENSE = "本单样本许可"
 
 SUBIDS = {
-    "S1": ["S1.1", "S1.2", "S1.3", "S1.4"],
+    "S1": ["S1.1", "S1.2", "S1.3", "S1.4", "S1.5"],
     "S2": ["S2.1", "S2.2", "S2.3", "S2.4", "S2.5", "S2.6"],
     "S3": ["S3.1", "S3.2", "S3.3", "S3.4", "S3.5"],
     "S4": ["S4.1", "S4.2", "S4.3"],
@@ -78,7 +87,7 @@ SUBIDS = {
     "V3": ["V3.1", "V3.2", "V3.3", "V3.4", "V3.5"],
     "F1": ["F1.1", "F1.2", "F1.3", "F1.4"],
     "F2": ["F2.1", "F2.2", "F2.3", "F2.4", "F2.5", "F2.6"],
-    "F3": ["F3.1", "F3.2", "F3.3", "F3.4", "F3.5", "F3.6", "F3.7", "F3.8", "F3.9"],
+    "F3": ["F3.1", "F3.2", "F3.3", "F3.4", "F3.5", "F3.6", "F3.7", "F3.8", "F3.9", "F3.10"],
     "F4": ["F4.1", "F4.2", "F4.3", "F4.4"],
     "Q1": ["Q1.1"],
     "Q2": ["Q2.1", "Q2.2", "Q2.3", "Q2.4"],
@@ -167,7 +176,25 @@ def check_s1():
                 if pattern.search(line):
                     hits.append(f"{rel}:{number}")
     result.sub("S1.4", not hits, "文本文件不含本机绝对路径", f"命中 {len(hits)} 处" + (f"：{hits[:5]}" if hits else ""))
+
+    board = parse_storyboard(read_text(INPUTS / "分镜脚本.md"))
+    board_pairs = [(name, start, end) for name, start, end, _, _ in board]
+    csv_pairs = [(row["镜头名"].strip(), float(row["起始秒"]), float(row["结束秒"])) for row in read_csv_rows(INPUTS / "时间轴.csv")]
+    frames_ok = len(board) == 4 and all(first is not None and last is not None and first == int(round(start * FPS)) and last == int(round(end * FPS)) - 1 for _, start, end, first, last in board)
+    ok = board_pairs == EXPECTED_SHOTS == csv_pairs and frames_ok
+    measured = "；".join(f"{name} {start}–{end} 秒（帧 {first}–{last}）" for name, start, end, first, last in board)
+    measured += f"；与时间轴.csv 一致：{board_pairs == csv_pairs}；与需求原文一致：{board_pairs == EXPECTED_SHOTS}"
+    result.sub("S1.5", ok, "分镜脚本镜头表与时间轴.csv、需求原文一致", measured)
     return result
+
+
+def parse_storyboard(text):
+    """从分镜脚本的镜头标题里读出：名称、起止秒、起止帧。"""
+    pattern = re.compile(r"^##\s*镜头\s*\d+\s*(.+?)（(\d+(?:\.\d+)?)[–-](\d+(?:\.\d+)?)\s*秒(?:，帧\s*(\d+)[–-](\d+))?）", re.M)
+    shots = []
+    for match in pattern.finditer(text):
+        shots.append((match.group(1).strip(), float(match.group(2)), float(match.group(3)), int(match.group(4)) if match.group(4) else None, int(match.group(5)) if match.group(5) else None))
+    return shots
 
 
 def parse_rubric(text):
@@ -602,10 +629,15 @@ def check_v2(s):
     first = s.probe("stats", 0)
     result.sub("V2.1", first["nonBg"] == 0 and first["bg"] == W * H, "底色 #101418", f"第 0 帧等于 #101418 的像素 {first['bg']}/{W * H}")
 
-    samples = s.probe("points", 135, [[78, 39], [847, 248], [847, 392], [847, 536]])
-    result.sub("V2.2", all(p == ACCENT for p in samples), "强调色 #FF7A3D", "标题强调条与三张卡片色条像素 " + "、".join(hex_color(p) for p in samples))
+    sleeve = s.probe("countColor", 135, *SLEEVE_AREA, ACCENT)
+    price = s.probe("countColor", 180, *PRICE_AREA, ACCENT)
+    button = s.probe("points", 225, [[900, 652]])[0]
+    ratio = s.probe("countColor", 225, 0, 0, W, H, ACCENT) / (W * H)
+    ok = sleeve > 1000 and price > 0 and button == ACCENT and ratio <= 0.1
+    measured = f"杯套内 #FF7A3D 像素 {sleeve} 个；价格条内 {price} 个；按钮像素 {hex_color(button)}；第 7.5 秒帧强调色占比 {ratio:.1%}（上限 10%）"
+    result.sub("V2.2", ok, "强调色 #FF7A3D 只在杯套、价格、按钮", measured)
 
-    text_pixels = s.probe("countColor", 135, *TITLE_BAND, TEXT)
+    text_pixels = s.probe("countColor", 135, *TITLE_AREA, TEXT)
     result.sub("V2.3", text_pixels > 1000, "正文 #F5F1EA", f"标题区 #F5F1EA 实色像素 {text_pixels} 个")
 
     # 字号独立测量：页面绘制时用的字体串由 fillText 钩子记下；同一字体族在离屏 canvas 上按 64 px / 36 px
@@ -616,9 +648,9 @@ def check_v2(s):
     cards = s.state()["boxes"]["cards"]
     panel_hex = s.page.evaluate("() => window.Scene.colors.panel")
     panel = [int(panel_hex[i:i + 2], 16) for i in (1, 3, 5)]
-    targets = [(title_text, 64, TITLE_TEXT_BAND, BG)]
+    targets = [(title_text, 64, TITLE_INK_BAND, BG)]
     for text, box in zip(card_titles, cards):
-        targets.append((text, 36, (box["x"] + 10, box["y"] + 14, box["x"] + 355, box["y"] + 64), panel))
+        targets.append((text, 36, (box["x"] + 96, box["y"] + 14, box["x"] + 355, box["y"] + 64), panel))
     reports = []
     ok = len(targets) == 4
     for text, size, band, base in targets:
@@ -644,7 +676,7 @@ def check_v2(s):
 
 def check_v3(s):
     result = Result("V3", "第 4.5 秒帧版面", s.mode)
-    title = s.probe("region", 135, *TITLE_BAND)
+    title = s.probe("region", 135, *TITLE_AREA)
     result.sub("V3.1", title["count"] > 0, "标题区包围盒", box_text(title) if title["count"] else "标题区为空")
 
     cards = s.card_boxes(135)
@@ -789,6 +821,8 @@ def check_f3(s):
     ]
     easing = s.page.evaluate("() => Object.keys(window.Scene.easing)")
     contiguous = all(abs(shots[i]["start"] - shots[i - 1]["end"]) < 1e-9 for i in range(1, len(shots)))
+    page_pairs = [(shot["name"], shot["start"], shot["end"]) for shot in shots]
+    csv_pairs = [(shot["name"], shot["start"], shot["end"]) for shot in csv_shots]
     shot_ids = []
     for number in (24, 90, 180, 225):
         s.frame(number)
@@ -796,15 +830,18 @@ def check_f3(s):
     ok = (
         len(shots) == 4 and contiguous and shots[0]["start"] == 0 and shots[-1]["end"] == 8
         and data["fps"] == FPS and data["totalFrames"] == FRAMES and shots == csv_shots
+        and page_pairs == EXPECTED_SHOTS and csv_pairs == EXPECTED_SHOTS
         and all(shot["easeIn"] in easing and (shot["easeOut"] is None or shot["easeOut"] in easing) for shot in shots)
         and shot_ids == ["S1", "S2", "S3", "S4"]
     )
     measured = "；".join(f"{shot['id']} {shot['name']} {shot['start']}–{shot['end']} s" for shot in shots)
-    result.sub("F3.1", ok, "四段镜头首尾相接、覆盖 0–8 秒", f"{measured}；与时间轴.csv 一致：{shots == csv_shots}；第 24/90/180/225 帧所在镜头 {'、'.join(shot_ids)}")
+    measured += f"；与时间轴.csv 一致：{shots == csv_shots}；与需求原文的 0–2 / 2–5 / 5–6.5 / 6.5–8 秒一致：页面 {page_pairs == EXPECTED_SHOTS}，CSV {csv_pairs == EXPECTED_SHOTS}；第 24/90/180/225 帧所在镜头 {'、'.join(shot_ids)}"
+    result.sub("F3.1", ok, "四段镜头首尾相接、覆盖 0–8 秒", measured)
 
-    title = s.probe("region", 24, *TITLE_BAND)
-    others = [s.probe("region", 24, *area)["count"] for area in (CARD_AREA, PRICE_AREA, CTA_AREA)]
-    result.sub("F3.2", title["count"] > 0 and sum(others) == 0, "0.8 秒帧标题出现且非空", f"标题区非背景像素 {title['count']} 个；卡片/价格条/行动号召区域 {others} 个")
+    title = s.probe("region", 24, *TITLE_BAND_SHOT1)
+    cards = s.visible_cards(24)
+    others = [s.probe("region", 24, *area)["count"] for area in (PRICE_AREA, CTA_AREA)]
+    result.sub("F3.2", title["count"] > 0 and cards == 0 and sum(others) == 0, "0.8 秒帧标题出现且非空", f"标题文字带非背景像素 {title['count']} 个；可见卡片 {cards} 张；价格条/行动号召区域 {others} 个")
 
     cards = s.probe("region", 90, *CARD_AREA)
     visible = s.visible_cards(90)
@@ -816,13 +853,14 @@ def check_f3(s):
     cta = s.probe("region", 225, *CTA_AREA)
     result.sub("F3.5", cta["count"] > 0, "7.5 秒帧行动号召出现且非空", f"行动号召区域非背景像素 {cta['count']} 个")
 
-    early = [s.probe("region", n, *area)["count"] for n, area in ((59, CARD_AREA), (149, PRICE_AREA), (194, CTA_AREA))]
-    result.sub("F3.6", early == [0, 0, 0], "镜头起点之前不出现", f"第 59 帧卡片区 {early[0]} 个，第 149 帧价格条区 {early[1]} 个，第 194 帧行动号召区 {early[2]} 个")
+    early = [s.visible_cards(59)] + [s.probe("region", n, *area)["count"] for n, area in ((149, PRICE_AREA), (194, CTA_AREA))]
+    result.sub("F3.6", early == [0, 0, 0], "镜头起点之前不出现", f"第 59 帧可见卡片 {early[0]} 张，第 149 帧价格条区 {early[1]} 个，第 194 帧行动号召区 {early[2]} 个")
 
-    ink = [s.probe("ink", n, *TITLE_TEXT_BAND) for n in (0, 3, 6, 9, 12, 15, 18)]
-    full = s.probe("ink", 24, *TITLE_TEXT_BAND)
-    ok = ink[0] == 0 and all(ink[i] <= ink[i + 1] for i in range(6)) and 0 < ink[2] < ink[5] < ink[6] == full
-    measured = "第 0/3/6/9/12/15/18 帧标题文字墨量（高于底色的亮度和） " + "、".join(str(v) for v in ink) + f"；第 24 帧 {full}，与第 18 帧相等：{ink[6] == full}"
+    ink = [s.probe("ink", n, *TITLE_BAND_SHOT1) for n in range(0, 25)]
+    rising = all(ink[i] <= ink[i + 1] for i in range(24))
+    saturated = all(ink[i] == ink[18] for i in range(18, 25))
+    ok = ink[0] == 0 and rising and 0 < ink[5] < ink[18] and saturated
+    measured = "第 0–24 帧逐帧标题文字墨量（高于底色的亮度和） " + "、".join(str(v) for v in ink) + f"；逐帧不降：{rising}；第 18–24 帧相等：{saturated}"
     result.sub("F3.7", ok, "标题在镜头 1 内淡入，第 18 帧已完全显示", measured)
 
     enters = [point["enter"] for point in data["points"]]
@@ -838,12 +876,29 @@ def check_f3(s):
         }
         for row in read_csv_rows(INPUTS / "卖点.csv")
     ]
-    same_points = data["points"] == csv_points
+    titles = [point["title"] for point in data["points"]]
+    enters = [point["enter"] for point in data["points"]]
+    same_points = data["points"] == csv_points and titles == EXPECTED_TITLES and enters == EXPECTED_ENTERS
     measured = (
-        f"页面 {len(data['points'])} 条，卖点.csv {len(csv_points)} 条，逐行一致：{same_points}；"
-        "页面标题 " + "、".join(point["title"] for point in data["points"]) + "；入场秒 " + "、".join(str(point["enter"]) for point in data["points"])
+        f"页面 {len(data['points'])} 条，卖点.csv {len(csv_points)} 条，逐行一致：{data['points'] == csv_points}；"
+        "页面标题 " + "、".join(titles) + f"（与需求原文一致：{titles == EXPECTED_TITLES}）；入场秒 " + "、".join(str(e) for e in enters) + f"（与需求原文的 2.2 / 2.5 / 2.8 秒一致：{enters == EXPECTED_ENTERS}）"
     )
-    result.sub("F3.9", same_points, "卖点数据与卖点.csv 逐行一致", measured)
+    result.sub("F3.9", same_points, "卖点数据与卖点.csv、需求原文一致", measured)
+
+    # 杯盖：第 0–24 帧里，画布上缘到杯口上方这一带只可能出现杯盖。
+    lid = [s.probe("region", n, *LID_BAND) for n in range(0, 25)]
+    visible = [n for n in range(25) if lid[n]["count"] > 0]
+    tops = [lid[n]["y"] for n in visible]
+    first = visible[0] if visible else None
+    absent_before = first is not None and all(lid[n]["count"] == 0 for n in range(first))
+    from_top = first is not None and lid[first]["y"] == 0
+    downward = all(tops[i] <= tops[i + 1] for i in range(len(tops) - 1)) and all(tops[i] < tops[i + 1] for i in range(len(tops) - 1) if tops[i] > 0)
+    ok = absent_before and from_top and downward
+    if first is None:
+        measured = "第 0–24 帧该区域没有出现杯盖"
+    else:
+        measured = f"第 {first} 帧起进入画布，此前该区域无非背景像素：{absent_before}；首帧盖顶贴画布上缘（y=0）：{from_top}；第 {first}–{visible[-1]} 帧盖顶上缘 y：" + "、".join(str(v) for v in tops) + f"，单调向下：{downward}"
+    result.sub("F3.10", ok, "杯盖从画布上缘外进入并单调下落", measured)
     return result
 
 
@@ -889,7 +944,8 @@ def check_q2(s):
     state = s.state()
     data = s.page.evaluate("() => window.TIMELINE_DATA")
     final_x = state["boxes"]["cards"][0]["x"]
-    steps = js_round(state["spec"]["card"]["slideDur"] * state["fps"])
+    slide_dur = state["spec"]["card"]["slideDur"]
+    steps = CARD_SLIDE_FRAMES
     worst = 0
     decel = True
     traces = []
@@ -905,7 +961,8 @@ def check_q2(s):
         shifts = [W - lefts[0]] + [lefts[i - 1] - lefts[i] for i in range(1, len(lefts))]
         decel = decel and all(shifts[i] >= shifts[i + 1] - 1 for i in range(len(shifts) - 1))
         traces.append(f"{lefts[0]}→{lefts[-1]}")
-    result.sub("Q2.3", worst <= 1, "滑入左缘与 easeOutCubic 0.4 秒公式吻合（±1 px）", f"三张卡片各 {steps} 帧，左缘 {', '.join(traces)} px，与公式最大偏差 {worst} px")
+    ok = worst <= 1 and slide_dur == 0.4
+    result.sub("Q2.3", ok, "滑入左缘与 easeOutCubic 0.4 秒公式吻合（±1 px）", f"三张卡片各 {steps} 帧（0.4 秒 × 30 fps），左缘 {', '.join(traces)} px，与公式最大偏差 {worst} px；页面 slideDur={slide_dur} s")
     result.sub("Q2.4", decel, "滑入逐帧位移不增", f"三张卡片逐帧位移单调不增：{decel}")
     return result
 
