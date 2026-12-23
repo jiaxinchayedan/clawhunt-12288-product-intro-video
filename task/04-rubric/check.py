@@ -1060,7 +1060,7 @@ def main():
     except ImportError as exc:
         for mode in ("file://", "http://"):
             for cid, name, _ in PAGE_CHECKS:
-                record(failed(cid, name, mode, f"未安装 Playwright：{exc}"))
+                record(failed(cid, name, mode, f"未安装 Playwright：{exc}；安装：pip install playwright && playwright install chromium"))
     else:
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(REF)))
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -1080,6 +1080,8 @@ def main():
 
     try:
         record(check_q3(canvas_rgb[0]))
+    except ImportError as exc:
+        record(failed("Q3", "成片规格与内容", "", f"未安装 imageio-ffmpeg：{exc}；安装：pip install imageio-ffmpeg"))
     except Exception as exc:
         record(failed("Q3", "成片规格与内容", "", f"{type(exc).__name__}: {exc}"))
 

@@ -29,6 +29,8 @@ Canvas 2D 逐帧绘制的网页成品：1280×720、30 fps、240 帧（8 秒）�
 
     python 04-rubric/check.py
 
+依赖 Playwright 及其 Chromium、imageio-ffmpeg：`pip install playwright`、`playwright install chromium`、`pip install imageio-ffmpeg`。缺依赖时 check.py 会打印对应的安装命令，并把相关判据记为 FAIL。
+
 ## 重新生成数据
 
 改完 `02-inputs/时间轴.csv` 或 `02-inputs/卖点.csv` 后执行 `python tools/gen_data.py`。
