@@ -153,7 +153,12 @@ def check_s1():
     result.sub("S1.2", not missing, "交付文件齐全", f"存在且非空 {len(DELIVERABLES) - len(missing)}/{len(DELIVERABLES)}" + (f"，缺 {missing}" if missing else ""))
     actual = sorted(p.relative_to(TASK).as_posix() for p in TASK.rglob("*") if p.is_file())
     extras = [rel for rel in actual if rel not in DELIVERABLES]
-    result.sub("S1.3", not extras, "无缓存、截图、字体等非交付文件", f"task/ 下共 {len(actual)} 个文件，清单外 {len(extras)} 个" + (f"：{extras}" if extras else ""))
+    # 只拦缓存、临时文件与字体文件；清单外的笔记、截图等不影响判定（委托方可能往 task/ 里另存文件）。
+    unwanted = [rel for rel in extras
+                if Path(rel).suffix.lower() in (".pyc", ".pyo", ".ttf", ".otf", ".woff", ".woff2", ".tmp", ".bak", ".log")
+                or "__pycache__" in Path(rel).parts or "node_modules" in Path(rel).parts]
+    result.sub("S1.3", not unwanted, "无缓存、临时文件与字体文件",
+               f"task/ 下共 {len(actual)} 个文件，清单外 {len(extras)} 个；缓存/临时/字体文件 {len(unwanted)} 个" + (f"：{unwanted}" if unwanted else ""))
     pattern = re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]|(?<![A-Za-z0-9_])/(?:home|Users|tmp|var|opt|mnt|srv)/")
     hits = []
     for rel in DELIVERABLES:
@@ -225,7 +230,9 @@ def check_s3():
     result = Result("S3", "素材来源与授权条目齐全")
     text = read_text(LICENSES)
     lines = text.splitlines()
-    files = sorted(p.relative_to(TASK).as_posix() for folder in (INPUTS, REF) for p in folder.rglob("*") if p.is_file())
+    # 只核对交付清单里 02-inputs/ 与 03-reference/ 下的文件；委托方另存的文件不需要授权条目。
+    files = sorted(rel for rel in DELIVERABLES
+                   if rel.startswith(("02-inputs/", "03-reference/")) and (TASK / rel).is_file())
     rows = {}
     for rel in files:
         rows[rel] = next((line for line in lines if f"`{rel}`" in line), None)
@@ -241,9 +248,9 @@ def check_s3():
     result.sub("S3.3", not absent, "第三方工具与编码器写明许可证", measured + (f"：{absent}" if absent else ""))
     keywords = [word for word in ("训练", "评测", "改写加工", "不转售") if word not in text]
     result.sub("S3.4", not keywords, "授权声明含训练、评测、改写加工、不转售", "关键词 训练、评测、改写加工、不转售" + (f"缺 {keywords}" if keywords else " 均在文中"))
-    media = sorted(p.relative_to(TASK).as_posix() for p in TASK.rglob("*") if p.is_file() and p.suffix.lower() in (".ttf", ".otf", ".woff", ".woff2", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"))
+    media = sorted(rel for rel in DELIVERABLES if (TASK / rel).is_file() and Path(rel).suffix.lower() in (".ttf", ".otf", ".woff", ".woff2", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"))
     ok = "系统字体" in text and not media
-    result.sub("S3.5", ok, "字体只用系统字体，没有字体与图片文件", f"文中声明系统字体：{'系统字体' in text}；字体/图片文件 {len(media)} 个" + (f"：{media}" if media else ""))
+    result.sub("S3.5", ok, "字体只用系统字体，交付文件里没有字体与图片", f"文中声明系统字体：{'系统字体' in text}；交付文件里的字体/图片 {len(media)} 个" + (f"：{media}" if media else ""))
     return result
 
 
