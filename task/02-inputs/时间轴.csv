@@ -1,0 +1,5 @@
+镜头编号,镜头名,起始秒,结束秒,入场缓动,退场缓动
+S1,标题,0.0,2.0,easeOutCubic,无
+S2,卖点,2.0,5.0,easeOutCubic,无
+S3,规格与价格,5.0,6.5,easeOutCubic,无
+S4,行动号召,6.5,8.0,easeOutCubic,easeInCubic

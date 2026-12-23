@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>岚隙便携手冲杯 · 8 秒产品介绍动画｜Visual Coding 代码生成视频 · 产品介绍 · 中等</title>
+<meta name="task-scene" content="产品介绍">
+<meta name="task-type" content="Visual Coding 代码生成视频">
+<meta name="task-difficulty" content="中等">
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    margin: 0;
+    min-height: 100%;
+    display: flex;
+    background: #0B0E11;
+    color: #F5F1EA;
+    font: 16px/1.5 "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+  }
+  /* 宽度同时受视口宽、高限制：画布 16:9 加 56 px 控件，在 80 px 余量内完整落在首屏。
+     垂直方向用 margin:auto 居中；内容比视口高时从顶部排起，顶部始终可达。 */
+  .stage {
+    margin: auto;
+    width: min(1280px, calc(100vw - 48px), max(320px, calc((100vh - 80px) * 16 / 9)));
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    background: #101418;
+    outline: 1px solid #2F3942;
+  }
+  .controls { display: flex; align-items: center; gap: 16px; height: 56px; }
+  #play {
+    flex: none;
+    width: 88px;
+    height: 40px;
+    border: 1px solid #FF7A3D;
+    border-radius: 8px;
+    background: #FF7A3D;
+    color: #101418;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  #play:hover { background: #FF8F5A; }
+  #play:focus-visible, #seek:focus-visible { outline: 2px solid #F5F1EA; outline-offset: 2px; }
+  #seek { flex: 1; min-width: 0; height: 24px; margin: 0; accent-color: #FF7A3D; cursor: pointer; }
+  #time { flex: none; min-width: 196px; font-variant-numeric: tabular-nums; text-align: right; }
+  #shot { flex: none; min-width: 148px; color: #9BA7B0; }
+  /* 导出模式（index.html?export=1）：画布按 1280×720 原尺寸贴在左上角，隐藏控件。 */
+  body.export { display: block; overflow: hidden; }
+  body.export .stage { width: 1280px; margin: 0; }
+  body.export canvas { width: 1280px; height: 720px; outline: none; }
+  body.export .controls { display: none; }
+</style>
+</head>
+<body>
+<main class="stage">
+  <canvas id="stage" width="1280" height="720" aria-label="岚隙便携手冲杯 8 秒产品介绍动画"></canvas>
+  <div class="controls">
+    <button id="play" type="button" aria-pressed="false">播放</button>
+    <input id="seek" type="range" min="0" max="239" step="1" value="0" aria-label="时间轴（帧）">
+    <output id="time" for="seek">0.00 / 8.00 s · 帧 0 / 239</output>
+    <span id="shot">镜头 1/4 · 标题</span>
+  </div>
+</main>
+<script src="src/timeline-data.js"></script>
+<script src="src/scene.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var DATA = window.TIMELINE_DATA;
+  var LAST = DATA.totalFrames - 1;
+  var playButton = document.getElementById('play');
+  var seek = document.getElementById('seek');
+  var time = document.getElementById('time');
+  var shot = document.getElementById('shot');
+
+  if (/[?&]export=1(&|$)/.test(window.location.search)) {
+    document.body.classList.add('export');
+  }
+
+  // 播放器状态：shown 是画布上当前显示的帧号，播放时由时钟推算。
+  var shown = 0;
+  var playing = false;
+  var baseFrame = 0;
+  var baseTime = 0;
+  var rafId = 0;
+
+  function sync(frame) {
+    shown = frame;
+    seek.value = String(frame);
+    var t = frame / DATA.fps;
+    time.textContent = t.toFixed(2) + ' / ' + (DATA.totalFrames / DATA.fps).toFixed(2) + ' s · 帧 ' + frame + ' / ' + LAST;
+    var index = 0;
+    while (index < DATA.shots.length - 1 && t >= DATA.shots[index].end) {
+      index++;
+    }
+    shot.textContent = '镜头 ' + (index + 1) + '/' + DATA.shots.length + ' · ' + DATA.shots[index].name;
+  }
+
+  // 场景的 renderFrame 只画布面；这里包一层，让帧号、时间读数与镜头标签跟着画布走。
+  var drawFrame = window.renderFrame;
+  window.renderFrame = function (n) {
+    var frame = drawFrame(n);
+    sync(frame);
+    return frame;
+  };
+
+  function updateButton() {
+    playButton.textContent = playing ? '暂停' : '播放';
+    playButton.setAttribute('aria-pressed', playing ? 'true' : 'false');
+  }
+
+  function tick(now) {
+    if (!playing) {
+      return;
+    }
+    var frame = baseFrame + Math.floor((now - baseTime) * DATA.fps / 1000);
+    if (frame < shown) {
+      frame = shown;
+    }
+    if (frame >= LAST) {
+      window.renderFrame(LAST);
+      playing = false;
+      updateButton();
+      return;
+    }
+    if (frame !== shown) {
+      window.renderFrame(frame);
+    }
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function play() {
+    if (playing) {
+      return;
+    }
+    baseFrame = shown >= LAST ? 0 : shown;
+    baseTime = window.performance.now();
+    playing = true;
+    window.renderFrame(baseFrame);
+    updateButton();
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function pause() {
+    if (!playing) {
+      return;
+    }
+    playing = false;
+    window.cancelAnimationFrame(rafId);
+    updateButton();
+  }
+
+  function seekTo(frame) {
+    if (playing) {
+      baseFrame = frame;
+      baseTime = window.performance.now();
+    }
+    window.renderFrame(frame);
+  }
+
+  playButton.addEventListener('click', function () {
+    if (playing) {
+      pause();
+    } else {
+      play();
+    }
+  });
+  seek.addEventListener('input', function () {
+    seekTo(Number(seek.value));
+  });
+
+  window.player = {
+    isPlaying: function () { return playing; },
+    currentFrame: function () { return shown; }
+  };
+
+  window.renderFrame(0);
+  updateButton();
+})();
+</script>
+</body>
+</html>
